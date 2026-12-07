@@ -16,6 +16,7 @@ internal static class ConfigurationMigrations
     private static readonly SortedDictionary<int, Action<JObject>> _migrations = new()
     {
         [1] = MigrateForcedAnidbIDs,
+        [2] = MigrateShippedRulesToBuiltInRules,
     };
 
     /// <summary>
@@ -24,7 +25,9 @@ internal static class ConfigurationMigrations
     public static int Version => _migrations.Keys.Max();
 
     /// <summary>
-    /// Runs the migrations for the versions after the stored one.
+    /// Runs the migrations for the versions after the stored one, then gives
+    /// every rule following a built-in rule its current definition, or makes
+    /// it the user's when the built-in rule is gone.
     /// </summary>
     /// <param name="config">The stored configuration.</param>
     /// <returns>The configuration, rewritten if anything needed it.</returns>
@@ -46,11 +49,37 @@ internal static class ConfigurationMigrations
             migrate(root);
         root[nameof(OfflineImporterConfiguration.ConfigurationVersion)] = Math.Max(version, Version);
 
+        foreach (var rule in Rules(root))
+            RefreshBuiltInRule(rule);
+
         return JToken.DeepEquals(original, root) ? config : root.ToString(Formatting.Indented);
     }
 
     private static IEnumerable<JObject> Rules(JObject root)
         => root[nameof(OfflineImporterConfiguration.ParseRules)] is JArray rules ? rules.OfType<JObject>() : [];
+
+    /// <summary>
+    /// Gives a rule following a built-in rule its current definition, or
+    /// makes it the user's when the built-in rule is gone.
+    /// </summary>
+    private static void RefreshBuiltInRule(JObject rule)
+    {
+        if (rule[nameof(CustomParseRule.BuiltIn)] is not { Type: JTokenType.String } name)
+            return;
+
+        if (BuiltInParseRules.Create(name.Value<string>()!) is not { } builtIn)
+        {
+            rule[nameof(CustomParseRule.BuiltIn)] = null;
+            return;
+        }
+
+        rule[nameof(CustomParseRule.Name)] = builtIn.Name;
+        rule[nameof(CustomParseRule.Key)] = builtIn.Name;
+        rule[nameof(CustomParseRule.Type)] = JToken.FromObject(builtIn.Type);
+        rule[nameof(CustomParseRule.Regex)] = builtIn.Regex;
+        rule[nameof(CustomParseRule.IsCaseSensitive)] = builtIn.IsCaseSensitive;
+        rule[nameof(CustomParseRule.UsePath)] = builtIn.UsePath;
+    }
 
     /// <summary>
     /// Version 1, from before 2.0.0: a parsing rule's <c>ForcedAnidbAnimeId</c>
@@ -78,5 +107,56 @@ internal static class ConfigurationMigrations
             if (values.Count > 0)
                 forced.Add(new JObject { ["Source"] = "anidb", ["IDs"] = string.Join(',', values) });
         }
+    }
+
+    /// <summary>
+    /// The rules the importer shipped as plain rules before version 2, by the
+    /// name they were stored under, with the built-in rule each became.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> _shippedRules = new Dictionary<string, string>
+    {
+        ["anti-timestamp"] = "anti-timestamp",
+        ["trash-anime"] = "trash-anime",
+        ["pipes"] = "pipes",
+        ["default"] = BuiltInParseRules.Latin,
+        ["brackets-1"] = "brackets-1",
+        ["brackets-2"] = "brackets-2",
+        ["reversed-1"] = "reversed-1",
+        ["kamba-special"] = "kamba-special",
+        ["fallback"] = "fallback",
+    };
+
+    /// <summary>
+    /// Version 2: a stored rule identical to one the importer shipped follows
+    /// that built-in rule, <c>default</c> becoming <c>latin</c>; an edited one
+    /// stays the user's.
+    /// </summary>
+    private static void MigrateShippedRulesToBuiltInRules(JObject root)
+    {
+        foreach (var rule in Rules(root))
+            rule[nameof(CustomParseRule.BuiltIn)] = FindShippedRule(rule);
+    }
+
+    private static string? FindShippedRule(JObject rule)
+    {
+        if (rule[nameof(CustomParseRule.Name)]?.Value<string>() is not { } name || !_shippedRules.TryGetValue(name, out var builtInName) || BuiltInParseRules.Create(builtInName) is not { } builtIn)
+            return null;
+
+        CustomRuleType? type;
+        try
+        {
+            type = rule[nameof(CustomParseRule.Type)]?.ToObject<CustomRuleType>();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return type == builtIn.Type &&
+            rule[nameof(CustomParseRule.Regex)]?.Value<string>() == builtIn.Regex &&
+            (rule[nameof(CustomParseRule.IsCaseSensitive)]?.Value<bool?>() ?? false) == builtIn.IsCaseSensitive &&
+            (rule[nameof(CustomParseRule.UsePath)]?.Value<bool?>() ?? false) == builtIn.UsePath
+                ? builtInName
+                : null;
     }
 }

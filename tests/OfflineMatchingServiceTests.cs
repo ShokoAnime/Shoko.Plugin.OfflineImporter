@@ -38,7 +38,7 @@ public class OfflineMatchingServiceTests
         var result = CreateMatcher().Match("/mnt/anime/Show/[Group] Show Name - 05v2 [BD 1080p].mkv");
 
         Assert.True(result.Success);
-        Assert.Equal("default", result.RuleName);
+        Assert.Equal("latin", result.RuleName);
         Assert.Equal("Show Name", result.SeriesName);
         Assert.Equal("Group", result.ReleaseGroup);
         Assert.Equal(2, result.ReleaseVersion);

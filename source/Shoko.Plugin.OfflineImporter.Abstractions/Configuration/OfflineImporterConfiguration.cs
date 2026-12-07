@@ -73,6 +73,14 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
             if (!Enum.IsDefined(rule.Type))
                 Add($"{key}.{nameof(CustomParseRule.Type)}", $"\"{rule.Type}\" is not a rule type.");
 
+            if (rule.BuiltIn is not null)
+            {
+                if (BuiltInParseRules.Create(rule.BuiltIn) is not { } builtIn)
+                    Add($"{key}.{nameof(CustomParseRule.BuiltIn)}", $"\"{rule.BuiltIn}\" is not a built-in rule.");
+                else if (!FollowsBuiltIn(rule, builtIn))
+                    Add($"{key}.{nameof(CustomParseRule.BuiltIn)}", $"The rule follows the built-in rule \"{rule.BuiltIn}\", so its name, type, regular expression, case sensitivity and path setting are that rule's. Clear the built-in rule to change them.");
+            }
+
             for (var forcedIndex = 0; forcedIndex < (rule.ForcedIDs?.Count ?? 0); forcedIndex++)
             {
                 var forcedKey = $"{key}.{nameof(CustomParseRule.ForcedIDs)}[{forcedIndex}]";
@@ -167,13 +175,38 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
 
     /// <summary>
     /// Brings a stored configuration up to date: runs the migrations for the
-    /// versions after its <see cref="ConfigurationVersion"/>, each once.
+    /// versions after its <see cref="ConfigurationVersion"/>, each once, then
+    /// gives every rule following a built-in rule its current definition.
     /// </summary>
     /// <param name="config">The stored configuration.</param>
     /// <param name="applicationPaths">The application paths.</param>
     /// <returns>The configuration, rewritten if anything needed it.</returns>
     public static string ApplyMigrations(string config, IApplicationPaths applicationPaths)
         => ConfigurationMigrations.Apply(config);
+
+    /// <summary>
+    /// Whether a rule has its built-in rule's name, type, regular expression,
+    /// case sensitivity and path setting.
+    /// </summary>
+    private static bool FollowsBuiltIn(CustomParseRule rule, CustomParseRule builtIn)
+        => rule.Name == builtIn.Name &&
+            rule.Type == builtIn.Type &&
+            rule.Regex == builtIn.Regex &&
+            rule.IsCaseSensitive == builtIn.IsCaseSensitive &&
+            rule.UsePath == builtIn.UsePath;
+
+    /// <summary>
+    /// Gives a rule its built-in rule's name, type, regular expression, case
+    /// sensitivity and path setting.
+    /// </summary>
+    private static void CopyDefinition(CustomParseRule builtIn, CustomParseRule rule)
+    {
+        rule.Name = builtIn.Name;
+        rule.Type = builtIn.Type;
+        rule.Regex = builtIn.Regex;
+        rule.IsCaseSensitive = builtIn.IsCaseSensitive;
+        rule.UsePath = builtIn.UsePath;
+    }
 
     /// <summary>
     /// Match mode to use during the import.
@@ -265,58 +298,7 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
     [Badge("Advanced", Theme = DisplayColorTheme.Primary)]
     [Visibility(Advanced = true)]
     [List(ListType = DisplayListType.ComplexInline, UniqueItems = true)]
-    public List<CustomParseRule> ParseRules { get; set; } = [
-        new()
-        {
-            Name = "anti-timestamp",
-            Regex = @"^\d{4}[._:\- ]\d{2}[._:\- ]\d{2}[._:\- T]\d{2}[._:\- ]\d{2}[._:\- ]\d{2}(?:[._:\- ]\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?\.(?<extension>[a-zA-Z0-9_\-+]+)$",
-            Type = CustomRuleType.Deny,
-        },
-        new()
-        {
-            Name = "trash-anime",
-            Regex = @"^(?<showName>.+?(?: \((?<year>\d{4})\))) - (?:(?<isSpecial>S00?)|S\d+)E\d+(?:-E?\d+)? - (?<episode>\d+(?:-\d+)?) - (?<episodeName>.+?(?=\[)).*?(?:-(?<releaseGroup>[^\[\] ]+))?\s*\.(?<extension>[a-zA-Z0-9_\-+]+)$",
-        },
-        new()
-        {
-            Name = "pipes",
-            Regex = @"[\|｜] (?<pre>.*) Season (?<season>\d+) Episode (?<episode>\d+)(?<post>.+)?\.(?<extension>[a-z0-9]{1,10})$",
-            Type = CustomRuleType.PrePost,
-        },
-        new()
-        {
-            Name = "default",
-            Regex = @"^(?<pre>.*?(?<!(?:PV|CM|Preview|Trailer|Commercial|Menu|Jump Festa Special)[\._ ]*(-[\._ ]*)?))[\._ ]*(?:-[\._ ]*)?(?<=\b|_)(?:(?:s(?<season>\d+(?!\d+)))?(?:(?:OVA|OAD)[\._ ]*|Vol(?:\.|ume)[\._ ]*|(?<=\b|_)(?<isOther>o)|e(?:p(?:isode|s)?)?[\._ ]*|(?=(?:\d+(?:(?!-?\d+[pi])-\d+?|\.5)?)(?:v\d{1,2})?(?:[\._ ]*END(?=\b|_))?[\._ ]*\.[a-z0-9]{1,10}$)|(?<=[\._ ]*-[\._ ]*)(?=(?:\d+(?:(?!-\d+[pi])-\d+?|\.5)?)(?:[\._ ]*END(?=\b|_))?[\._ ]*(?:[\._ ]*-[\._ ]*|[\[\({「]))|(?<=[\._ ]*-[\._ ]*)(?=(?:(?!(?:19|2[01])\d{2})\d+(?:(?!-\d+[pi])-\d+?|\.5)?)(?![\._ ]*-[\._ ]*))|(?=(?:(?!\d+[\. _]\(\d{4}\))\d+(?:(?!-\d+[pi])-\d+?|\.5)?)(?:v\d{1,2})?(?:[\._ ]*END(?=\b|_))?[\._ ]*[\[\({「])|(?<=s\d+) )(?<episode>\d+(?:(?!-\d+[pi])-\d+?|\.5)?)(?!(?:\.\d)?(?:\]|\))|-(?!\d+[pi])\d+|(?<!(?:e(?:pisode|ps?)?)?\k<episode>)[\._ ]*(?:OVA|OAD)| (?:nc)?(?:ed|op))|(?<!jump[\. _]festa[\. _])s(?:p(?:ecials?)?)?[ \.]?(?<specialNumber>\d+(?!(?:\.\d)?(?:\]|\))| \d+|[\. _]?-[\. _]?(?:E(?:p(?:isode)?)?[\. _]?)?\d+))(?![\. _-]*(?:nc)?(?:ed|op))|(?<=\b|_)(?<![a-z0-9])(?:s(?<season>\d+(?!\d+))(?:[\. _]*-)?[\. _]*)?(?:(?<isCreditless>nc|[Cc]reditless|NC)[\s_.]*)?(?<isThemeSong>ED|OP|Opening|Ending)(?![a-z]{2,})(?:[\._ ]*(?<episode>\d+(?!\d*p)))?(?<themeSuffix>(?<=(?:OP|ED)(?:[\._ ]*\d+)?)(?:\.\d+|[a-z]))?(?=\b|_))(?:v(?<version>\d{1,2}))?(?=\b|_)(?:[\._ ]*END)?[\._ ]*(?:-[\._ ]*)?(?<post>.+)?\.(?<extension>[a-z0-9]{1,10})$",
-            Type = CustomRuleType.PrePost,
-        },
-        new()
-        {
-            Name = "brackets-1",
-            Regex = @"^\[(?<releaseGroup>[^\]\n]+)\](?:\[[^\]\n]+\]){0,2}\[(?<showName>[^\]\n]+)\]\[(?<year>\d{4})\]\[(?<episode>\d+)\](?:\[[^\]\n]+\]){0,3}\.(?<extension>[a-zA-Z0-9_\-+]+)$",
-        },
-        new()
-        {
-            Name = "brackets-2",
-            Regex = @"^\[(?<releaseGroup>[^\]\n]+)\](?:\[[^\]\n]+\]){0,2}\[(?<showName>[^\]\n]+)\]\[(?<episode>\d+)\](?:\[[^\]\n]+\]){0,3}\.(?<extension>[a-zA-Z0-9_\-+]+)$",
-        },
-        new()
-        {
-            Name = "reversed-1",
-            Regex = @"^\[?(?<episode>\d+)\s*-\s*(?<showName>[^[]+)\]\s*(?:\[[^\]]*\])*\.(?<extension>[a-zA-Z0-9_\-+]+)$",
-        },
-        new()
-        {
-            Name = "kamba-special",
-            Regex = @"^(?<pre>.+)? (?<episode>\d+) (?<post>.+)?\.(?<extension>[a-z0-9]{1,10})$",
-            Type = CustomRuleType.PrePost,
-        },
-        new()
-        {
-            Name = "fallback",
-            Regex = @"^(?<fallback>.+)\.(?<extension>[a-zA-Z0-9_\-+]+)$",
-            Type = CustomRuleType.Fallback,
-        },
-    ];
+    public List<CustomParseRule> ParseRules { get; set; } = BuiltInParseRules.Create();
 
     /// <summary>
     /// The version of the stored configuration, the last of the migrations
@@ -333,6 +315,13 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
     [ConfigurationAction(ConfigurationActionType.LiveEdit)]
     public ConfigurationActionResult LiveEditActionHandler(ConfigurationActionContext<OfflineImporterConfiguration> context)
     {
+        // A rule naming a built-in rule takes on its definition at once.
+        foreach (var rule in ParseRules)
+        {
+            if (rule?.BuiltIn is { } name && BuiltInParseRules.Create(name) is { } builtIn)
+                CopyDefinition(builtIn, rule);
+        }
+
         // Finalize episode ranges once we're done.
         foreach (var rule in AutoMatchRules.ToList())
         {

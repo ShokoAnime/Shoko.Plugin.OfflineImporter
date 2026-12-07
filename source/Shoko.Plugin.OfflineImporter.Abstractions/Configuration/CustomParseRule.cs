@@ -31,9 +31,21 @@ public class CustomParseRule
     }
 
     /// <summary>
+    /// The name of the built-in rule this rule follows, one of the rules the
+    /// importer ships with such as <c>latin</c>, or
+    /// <c>null</c> for a rule of the user's own. While it is set, the rule's name, type, regular
+    /// expression, case sensitivity and path setting are the built-in rule's,
+    /// brought up to date whenever the settings are read; clear it to change
+    /// them. The forced episode and IDs stay the rule's own either way.
+    /// </summary>
+    [Display(Name = "Built-in Rule")]
+    [DefaultValue(null)]
+    public string? BuiltIn { get; set; } = null;
+
+    /// <summary>
     /// Human and machine friendly name of the rule.
     /// </summary>
-    [Visibility(Size = DisplayElementSize.Full)]
+    [Visibility(Size = DisplayElementSize.Full, DisableWhenMemberIsSet = nameof(BuiltIn), DisableOperator = UiConditionOperator.IsNotEmpty)]
     [Display(Name = "Rule Name")]
     [DefaultValue("")]
     [Required]
@@ -43,6 +55,7 @@ public class CustomParseRule
     /// Determines the transform to apply post-matching.
     /// </summary>
     [Display(Name = "Type")]
+    [Visibility(DisableWhenMemberIsSet = nameof(BuiltIn), DisableOperator = UiConditionOperator.IsNotEmpty)]
     [Required]
     [DefaultValue(CustomRuleType.Default)]
     public CustomRuleType Type { get; set; } = CustomRuleType.Default;
@@ -73,6 +86,7 @@ public class CustomParseRule
     /// If enabled, the regex will be case sensitive.
     /// </summary>
     [Display(Name = "Case Sensitive")]
+    [Visibility(DisableWhenMemberIsSet = nameof(BuiltIn), DisableOperator = UiConditionOperator.IsNotEmpty)]
     [Required]
     [DefaultValue(false)]
     public bool IsCaseSensitive { get; set; } = false;
@@ -81,6 +95,7 @@ public class CustomParseRule
     /// Indicates that the regex should be applied to the file path instead of the file name.
     /// </summary>
     [Display(Name = "Use File Path")]
+    [Visibility(DisableWhenMemberIsSet = nameof(BuiltIn), DisableOperator = UiConditionOperator.IsNotEmpty)]
     [Required]
     [DefaultValue(false)]
     public bool UsePath { get; set; } = false;
@@ -89,7 +104,7 @@ public class CustomParseRule
     /// The regex to match against the file name.
     /// </summary>
     [TextArea]
-    [Visibility(Size = DisplayElementSize.Large)]
+    [Visibility(Size = DisplayElementSize.Large, DisableWhenMemberIsSet = nameof(BuiltIn), DisableOperator = UiConditionOperator.IsNotEmpty)]
     [Display(Name = "Regular Expression")]
     [Required]
     [DefaultValue("")]

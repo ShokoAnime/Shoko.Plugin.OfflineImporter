@@ -40,9 +40,18 @@ public class MyService(IOfflineMatchingService matcher)
 
 ## Parsing rules
 
-The custom parsing rules the matching runs are the settings' `ParseRules`, as `CustomParseRule`s (in
-`Configuration`); read and change them through the settings, below. The rules the plugin ships with are those of
-a new `OfflineImporterConfiguration`.
+The parsing rules the matching runs are the settings' `ParseRules`, as `CustomParseRule`s (in `Configuration`), in
+order; read and change them through the settings, below. A new `OfflineImporterConfiguration` has one of each rule
+the plugin ships with. Among them, `latin` (`default` before) reads the episode marks written in Latin script.
+
+A rule naming a built-in rule in `BuiltIn` follows it: its name, type, regular expression, case sensitivity and
+path setting are the built-in rule's, brought up to date whenever the settings are read, and saving one that differs
+is refused. Clear `BuiltIn` to make the rule the user's own; its forced episode and IDs are the rule's own either
+way.
+
+The stored settings carry a `ConfigurationVersion`, and each migration runs once on settings stored before its
+version: unedited copies of the rules shipped before the built-in rules were kept apart became built-in rules
+(edited ones stayed the user's).
 
 A rule may force IDs of any source on the files it matches, in `ForcedIDs`: each entry a `ForcedMetadataIDs` with a
 `Source` (`anidb`, `tmdb` or an alias) and its `IDs` written as a file name's tag without the brackets, such as
