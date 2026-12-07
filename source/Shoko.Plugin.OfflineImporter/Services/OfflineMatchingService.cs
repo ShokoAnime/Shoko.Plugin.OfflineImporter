@@ -47,7 +47,7 @@ public sealed class OfflineMatchingService : IOfflineMatchingService, IDisposabl
         => _rules = Compile(e.Configuration);
 
     private static List<FileNameParser.CompiledRule> Compile(OfflineImporterConfiguration configuration)
-        => configuration.ParseRules.Select(rule => rule.ToMatchRule()).ToList();
+        => configuration.ParseRules.Where(rule => !rule.FollowsUnknownBuiltIn).Select(rule => rule.ToMatchRule()).ToList();
 
     /// <inheritdoc/>
     public ParsedFileResult Match(string path)

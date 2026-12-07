@@ -73,13 +73,6 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
             if (!Enum.IsDefined(rule.Type))
                 Add($"{key}.{nameof(CustomParseRule.Type)}", $"\"{rule.Type}\" is not a rule type.");
 
-            if (rule.BuiltIn is not null)
-            {
-                if (BuiltInParseRules.Create(rule.BuiltIn) is not { } builtIn)
-                    Add($"{key}.{nameof(CustomParseRule.BuiltIn)}", $"\"{rule.BuiltIn}\" is not a built-in rule.");
-                else if (!FollowsBuiltIn(rule, builtIn))
-                    Add($"{key}.{nameof(CustomParseRule.BuiltIn)}", $"The rule follows the built-in rule \"{rule.BuiltIn}\", so its name, type, regular expression, case sensitivity and path setting are that rule's. Clear the built-in rule to change them.");
-            }
 
             for (var forcedIndex = 0; forcedIndex < (rule.ForcedIDs?.Count ?? 0); forcedIndex++)
             {
@@ -89,6 +82,11 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
                 else if (string.IsNullOrWhiteSpace(forced.Source) || !MetadataSource.TryGet(forced.Source.Trim(), out var source) || source.IsLocal)
                     Add($"{forcedKey}.{nameof(ForcedMetadataIDs.Source)}", $"\"{forced.Source}\" is not a registered source.");
             }
+
+            // A built-in rule's definition is the importer's own, and one this
+            // version does not know is kept as it is, but skipped.
+            if (!string.IsNullOrEmpty(rule.BuiltIn))
+                continue;
 
             if (string.IsNullOrEmpty(rule.Regex))
             {
@@ -175,38 +173,14 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
 
     /// <summary>
     /// Brings a stored configuration up to date: runs the migrations for the
-    /// versions after its <see cref="ConfigurationVersion"/>, each once, then
-    /// gives every rule following a built-in rule its current definition.
+    /// versions after its <see cref="ConfigurationVersion"/>, each once. A
+    /// rule following a built-in rule gets its definition as it is read.
     /// </summary>
     /// <param name="config">The stored configuration.</param>
     /// <param name="applicationPaths">The application paths.</param>
     /// <returns>The configuration, rewritten if anything needed it.</returns>
     public static string ApplyMigrations(string config, IApplicationPaths applicationPaths)
         => ConfigurationMigrations.Apply(config);
-
-    /// <summary>
-    /// Whether a rule has its built-in rule's name, type, regular expression,
-    /// case sensitivity and path setting.
-    /// </summary>
-    private static bool FollowsBuiltIn(CustomParseRule rule, CustomParseRule builtIn)
-        => rule.Name == builtIn.Name &&
-            rule.Type == builtIn.Type &&
-            rule.Regex == builtIn.Regex &&
-            rule.IsCaseSensitive == builtIn.IsCaseSensitive &&
-            rule.UsePath == builtIn.UsePath;
-
-    /// <summary>
-    /// Gives a rule its built-in rule's name, type, regular expression, case
-    /// sensitivity and path setting.
-    /// </summary>
-    private static void CopyDefinition(CustomParseRule builtIn, CustomParseRule rule)
-    {
-        rule.Name = builtIn.Name;
-        rule.Type = builtIn.Type;
-        rule.Regex = builtIn.Regex;
-        rule.IsCaseSensitive = builtIn.IsCaseSensitive;
-        rule.UsePath = builtIn.UsePath;
-    }
 
     /// <summary>
     /// Match mode to use during the import.
@@ -315,11 +289,17 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
     [ConfigurationAction(ConfigurationActionType.LiveEdit)]
     public ConfigurationActionResult LiveEditActionHandler(ConfigurationActionContext<OfflineImporterConfiguration> context)
     {
-        // A rule naming a built-in rule takes on its definition at once.
+        // A rule naming a built-in rule takes on its definition at once, and
+        // one whose built-in rule was just cleared starts from that rule's
+        // definition, since a built-in rule's is not sent to the form.
         foreach (var rule in ParseRules)
         {
-            if (rule?.BuiltIn is { } name && BuiltInParseRules.Create(name) is { } builtIn)
-                CopyDefinition(builtIn, rule);
+            if (rule is null)
+                continue;
+            if (rule.BuiltIn is not null)
+                rule.FillBuiltInDefinition();
+            if (rule.BuiltIn is null && string.IsNullOrEmpty(rule.Regex) && BuiltInParseRules.Create(rule.Name) is { } builtIn)
+                rule.CopyDefinitionFrom(builtIn);
         }
 
         // Finalize episode ranges once we're done.

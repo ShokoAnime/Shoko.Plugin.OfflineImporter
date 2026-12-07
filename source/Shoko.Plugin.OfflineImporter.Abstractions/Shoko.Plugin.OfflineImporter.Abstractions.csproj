@@ -48,6 +48,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="Shoko.Plugin.OfflineImporter" />
         <InternalsVisibleTo Include="Shoko.Plugin.OfflineImporter.Tests" />
     </ItemGroup>
 </Project>

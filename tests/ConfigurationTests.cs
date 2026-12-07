@@ -114,24 +114,56 @@ public class ConfigurationTests
     }
 
     [Fact]
-    public void Migration_BringsBuiltInRulesUpToDate_AndLeavesRemovedOnesOut()
+    public void Reading_GivesBuiltInRulesTheirDefinition_StoresOnlyTheirName_AndKeepsUnknownOnes()
     {
         var configuration = new OfflineImporterConfiguration();
         configuration.ParseRules.RemoveAll(rule => rule.Name is "pipes" or "cjk");
-        var latin = configuration.ParseRules.Single(rule => rule.Name == "latin");
-        latin.Regex = "^old$";
-        latin.ForcedIDs = [new() { Source = "anidb", IDs = "a1" }];
-        configuration.ParseRules.Add(new() { Name = "gone", BuiltIn = "gone", Regex = "^gone$" });
+        configuration.ParseRules.Single(rule => rule.Name == "latin").ForcedIDs = [new() { Source = "anidb", IDs = "a1" }];
+        var stored = JObject.Parse(JsonConvert.SerializeObject(configuration, _settings));
+        var storedLatin = stored["ParseRules"]!.OfType<JObject>().Single(rule => rule.Value<string>("Name") == "latin");
+        Assert.Null(storedLatin["Regex"]);
+        // As an older importer stored it, and a built-in rule this one does not know.
+        storedLatin["Regex"] = "^old$";
+        ((JArray)stored["ParseRules"]!).Add(new JObject { ["Name"] = "gone", ["BuiltIn"] = "gone", ["Type"] = "default" });
 
-        var migrated = Migrate(JObject.Parse(JsonConvert.SerializeObject(configuration, _settings)));
-        var rules = migrated["ParseRules"]!.OfType<JObject>().ToDictionary(rule => rule.Value<string>("Name")!);
+        var read = JsonConvert.DeserializeObject<OfflineImporterConfiguration>(Migrate(stored).ToString(), _settings)!;
+        var rules = read.ParseRules.ToDictionary(rule => rule.Name);
 
-        Assert.Equal(BuiltInParseRules.Create("latin")!.Regex, rules["latin"].Value<string>("Regex"));
-        Assert.Equal("a1", rules["latin"]["ForcedIDs"]![0]!.Value<string>("IDs"));
+        Assert.Equal(BuiltInParseRules.Create("latin")!.Regex, rules["latin"].Regex);
+        Assert.Equal("a1", rules["latin"].ForcedIDs.Single().IDs);
         Assert.False(rules.ContainsKey("cjk"));
         Assert.False(rules.ContainsKey("pipes"));
-        Assert.Equal(JTokenType.Null, rules["gone"]["BuiltIn"]!.Type);
-        Assert.Equal("^gone$", rules["gone"].Value<string>("Regex"));
+        Assert.Equal("gone", rules["gone"].BuiltIn);
+        Assert.Empty(OfflineImporterConfiguration.Validate(read, null!, null!));
+    }
+
+    [Fact]
+    public void LiveEdit_FillsAPickedBuiltInRule_AndStartsAClearedOneFromItsDefinition()
+    {
+        var configuration = new OfflineImporterConfiguration();
+        configuration.ParseRules.RemoveAll(rule => rule.Name == "pipes");
+        var picked = new CustomParseRule { Name = "new", BuiltIn = "pipes" };
+        configuration.ParseRules.Add(picked);
+        // As the form sends a rule whose built-in rule was just cleared.
+        var cleared = configuration.ParseRules.Single(rule => rule.Name == "latin");
+        cleared.BuiltIn = "";
+        cleared.Regex = "";
+
+        configuration.LiveEditActionHandler(new()
+        {
+            Configuration = configuration,
+            Logger = null!,
+            Info = null!,
+            ConfigurationService = null!,
+            PluginManager = null!,
+            Path = "",
+            ReactiveEventType = default,
+            Schema = null!,
+            Type = null!,
+        });
+
+        Assert.Equal(("pipes", BuiltInParseRules.Create("pipes")!.Regex), (picked.Name, picked.Regex));
+        Assert.Equal((null, BuiltInParseRules.Create("latin")!.Regex), (cleared.BuiltIn, cleared.Regex));
     }
 
     [Fact]
@@ -149,15 +181,15 @@ public class ConfigurationTests
     }
 
     [Fact]
-    public void Validation_RefusesAnEditedBuiltInRule_AndAnUnknownOne()
+    public void Validation_AsksOnlyARuleOfTheUsersOwnForARegularExpression()
     {
         var configuration = new OfflineImporterConfiguration();
-        configuration.ParseRules[0].Regex = "^edited$";
-        configuration.ParseRules.Add(new() { Name = "mine", BuiltIn = "nope", Regex = "^x$" });
+        configuration.ParseRules.Add(new() { Name = "mine" });
+        configuration.ParseRules.Add(new() { Name = "later", BuiltIn = "later" });
 
         var errors = OfflineImporterConfiguration.Validate(configuration, null!, null!);
 
-        Assert.Equal(["ParseRules[0].BuiltIn", $"ParseRules[{configuration.ParseRules.Count - 1}].BuiltIn"], errors.Keys);
+        Assert.Equal([$"ParseRules[{configuration.ParseRules.Count - 2}].Regex"], errors.Keys);
     }
 
     [Fact]

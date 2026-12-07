@@ -47,13 +47,16 @@ the plugin ships with. Among them, `cjk` reads the episode marks written in Japa
 in Latin script.
 
 A rule naming a built-in rule in `BuiltIn` follows it: its name, type, regular expression, case sensitivity and
-path setting are the built-in rule's, brought up to date whenever the settings are read, and saving one that differs
-is refused. Clear `BuiltIn` to make the rule the user's own; its forced episode and IDs are the rule's own either
-way.
+path setting are the built-in rule's, filled in whenever the settings are read, so a new version of a built-in rule
+takes effect on its own. Only the name and type are stored and shown, locked; the rest is left out of the stored
+settings and hidden in the form, which offers the built-in rules to pick from. Clear `BuiltIn` to make the rule the
+user's own, starting from the built-in rule's definition; its forced episode and IDs are the rule's own either way.
+A built-in rule this version of the importer does not know, such as one stored by a newer version, is kept but
+skipped when matching.
 
 The stored settings carry a `ConfigurationVersion`, and each migration runs once on settings stored before its
-version: unedited copies of the rules shipped before the built-in rules were kept apart became built-in rules
-(edited ones stayed the user's), and each new built-in rule is added once, before the next built-in rule in the
+version: unedited copies of the rules shipped before the built-in rules were kept apart became built-in rules,
+stored by name (edited ones stayed the user's), and each new built-in rule is added once, before the next built-in rule in the
 list, so a removed one stays removed.
 
 A rule may force IDs of any source on the files it matches, in `ForcedIDs`: each entry a `ForcedMetadataIDs` with a

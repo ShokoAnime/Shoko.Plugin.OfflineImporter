@@ -26,9 +26,7 @@ internal static class ConfigurationMigrations
     public static int Version => _migrations.Keys.Max();
 
     /// <summary>
-    /// Runs the migrations for the versions after the stored one, then gives
-    /// every rule following a built-in rule its current definition, or makes
-    /// it the user's when the built-in rule is gone.
+    /// Runs the migrations for the versions after the stored one.
     /// </summary>
     /// <param name="config">The stored configuration.</param>
     /// <returns>The configuration, rewritten if anything needed it.</returns>
@@ -50,37 +48,11 @@ internal static class ConfigurationMigrations
             migrate(root);
         root[nameof(OfflineImporterConfiguration.ConfigurationVersion)] = Math.Max(version, Version);
 
-        foreach (var rule in Rules(root))
-            RefreshBuiltInRule(rule);
-
         return JToken.DeepEquals(original, root) ? config : root.ToString(Formatting.Indented);
     }
 
     private static IEnumerable<JObject> Rules(JObject root)
         => root[nameof(OfflineImporterConfiguration.ParseRules)] is JArray rules ? rules.OfType<JObject>() : [];
-
-    /// <summary>
-    /// Gives a rule following a built-in rule its current definition, or
-    /// makes it the user's when the built-in rule is gone.
-    /// </summary>
-    private static void RefreshBuiltInRule(JObject rule)
-    {
-        if (rule[nameof(CustomParseRule.BuiltIn)] is not { Type: JTokenType.String } name)
-            return;
-
-        if (BuiltInParseRules.Create(name.Value<string>()!) is not { } builtIn)
-        {
-            rule[nameof(CustomParseRule.BuiltIn)] = null;
-            return;
-        }
-
-        rule[nameof(CustomParseRule.Name)] = builtIn.Name;
-        rule[nameof(CustomParseRule.Key)] = builtIn.Name;
-        rule[nameof(CustomParseRule.Type)] = JToken.FromObject(builtIn.Type);
-        rule[nameof(CustomParseRule.Regex)] = builtIn.Regex;
-        rule[nameof(CustomParseRule.IsCaseSensitive)] = builtIn.IsCaseSensitive;
-        rule[nameof(CustomParseRule.UsePath)] = builtIn.UsePath;
-    }
 
     /// <summary>
     /// Version 1, from before 2.0.0: a parsing rule's <c>ForcedAnidbAnimeId</c>
@@ -129,13 +101,26 @@ internal static class ConfigurationMigrations
 
     /// <summary>
     /// Version 2: a stored rule identical to one the importer shipped follows
-    /// that built-in rule, <c>default</c> becoming <c>latin</c>; an edited one
-    /// stays the user's.
+    /// that built-in rule, <c>default</c> becoming <c>latin</c>, and is stored
+    /// as a built-in rule is, without its regular expression, case
+    /// sensitivity and path setting; an edited one stays the user's.
     /// </summary>
     private static void MigrateShippedRulesToBuiltInRules(JObject root)
     {
         foreach (var rule in Rules(root))
-            rule[nameof(CustomParseRule.BuiltIn)] = FindShippedRule(rule);
+        {
+            var name = FindShippedRule(rule);
+            rule[nameof(CustomParseRule.BuiltIn)] = name;
+            if (name is null || BuiltInParseRules.Create(name) is not { } builtIn)
+                continue;
+
+            rule[nameof(CustomParseRule.Name)] = builtIn.Name;
+            rule[nameof(CustomParseRule.Key)] = builtIn.Name;
+            rule[nameof(CustomParseRule.Type)] = JToken.FromObject(builtIn.Type);
+            rule.Remove(nameof(CustomParseRule.Regex));
+            rule.Remove(nameof(CustomParseRule.IsCaseSensitive));
+            rule.Remove(nameof(CustomParseRule.UsePath));
+        }
     }
 
     private static string? FindShippedRule(JObject rule)
