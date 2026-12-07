@@ -166,52 +166,14 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
     }
 
     /// <summary>
-    /// Rewrites a stored configuration from before 2.0.0: a parsing rule's
-    /// <c>ForcedAnidbAnimeId</c> and <c>ForcedAnidbEpisodeId</c> become one
-    /// <c>anidb</c> entry in its <c>ForcedIDs</c>, as <c>a123,e456</c>.
+    /// Brings a stored configuration up to date: runs the migrations for the
+    /// versions after its <see cref="ConfigurationVersion"/>, each once.
     /// </summary>
     /// <param name="config">The stored configuration.</param>
     /// <param name="applicationPaths">The application paths.</param>
     /// <returns>The configuration, rewritten if anything needed it.</returns>
     public static string ApplyMigrations(string config, IApplicationPaths applicationPaths)
-    {
-        JObject root;
-        try
-        {
-            root = JObject.Parse(config);
-        }
-        catch (JsonReaderException)
-        {
-            return config;
-        }
-
-        if (root["ParseRules"] is not JArray rules)
-            return config;
-
-        var changed = false;
-        foreach (var rule in rules.OfType<JObject>())
-        {
-            var anime = rule["ForcedAnidbAnimeId"];
-            var episode = rule["ForcedAnidbEpisodeId"];
-            if (anime is null && episode is null)
-                continue;
-
-            changed = true;
-            rule.Remove("ForcedAnidbAnimeId");
-            rule.Remove("ForcedAnidbEpisodeId");
-            var values = new List<string>();
-            if (anime is { Type: JTokenType.Integer } && anime.Value<int>() > 0)
-                values.Add($"a{anime.Value<int>()}");
-            if (episode is { Type: JTokenType.Integer } && episode.Value<int>() > 0)
-                values.Add($"e{episode.Value<int>()}");
-            if (rule["ForcedIDs"] is not JArray forced)
-                rule["ForcedIDs"] = forced = [];
-            if (values.Count > 0)
-                forced.Add(new JObject { ["Source"] = "anidb", ["IDs"] = string.Join(',', values) });
-        }
-
-        return changed ? root.ToString(Formatting.Indented) : config;
-    }
+        => ConfigurationMigrations.Apply(config);
 
     /// <summary>
     /// Match mode to use during the import.
@@ -355,6 +317,13 @@ public class OfflineImporterConfiguration : IReleaseInfoProviderConfiguration, I
             Type = CustomRuleType.Fallback,
         },
     ];
+
+    /// <summary>
+    /// The version of the stored configuration, the last of the migrations
+    /// it has been through.
+    /// </summary>
+    [Visibility(DisplayVisibility.Hidden)]
+    public int ConfigurationVersion { get; set; } = ConfigurationMigrations.Version;
 
     /// <summary>
     ///   Live edit action handler.
