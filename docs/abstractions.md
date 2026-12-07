@@ -42,7 +42,9 @@ public class MyService(IOfflineMatchingService matcher)
 
 The parsing rules the matching runs are the settings' `ParseRules`, as `CustomParseRule`s (in `Configuration`), in
 order; read and change them through the settings, below. A new `OfflineImporterConfiguration` has one of each rule
-the plugin ships with. Among them, `latin` (`default` before) reads the episode marks written in Latin script.
+the plugin ships with. Among them, `cjk` reads the episode marks written in Japanese or Chinese, as in `第1巻`,
+`第01話` or `第2期 第3話`, with full-width digits or kanji numerals, and `latin` (`default` before) the ones written
+in Latin script.
 
 A rule naming a built-in rule in `BuiltIn` follows it: its name, type, regular expression, case sensitivity and
 path setting are the built-in rule's, brought up to date whenever the settings are read, and saving one that differs
@@ -51,7 +53,8 @@ way.
 
 The stored settings carry a `ConfigurationVersion`, and each migration runs once on settings stored before its
 version: unedited copies of the rules shipped before the built-in rules were kept apart became built-in rules
-(edited ones stayed the user's).
+(edited ones stayed the user's), and each new built-in rule is added once, before the next built-in rule in the
+list, so a removed one stays removed.
 
 A rule may force IDs of any source on the files it matches, in `ForcedIDs`: each entry a `ForcedMetadataIDs` with a
 `Source` (`anidb`, `tmdb` or an alias) and its `IDs` written as a file name's tag without the brackets, such as

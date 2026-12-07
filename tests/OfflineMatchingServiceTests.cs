@@ -48,6 +48,22 @@ public class OfflineMatchingServiceTests
         Assert.Empty(result.IDs);
     }
 
+    [Theory]
+    [InlineData("[Group] 作品名 第1巻 [BD 1080p].mkv", "作品名", null, 1f, 1f)]
+    [InlineData("作品名 第０３話「サブタイトル」.mkv", "作品名", null, 3f, 3f)]
+    [InlineData("作品名 [第十二巻].mkv", "作品名", null, 12f, 12f)]
+    [InlineData("作品名 第2期 第5話.mp4", "作品名", 2, 5f, 5f)]
+    [InlineData("作品名 第1-2巻.mkv", "作品名", null, 1f, 2f)]
+    [InlineData("作品名 第二〇集.mkv", "作品名", null, 20f, 20f)]
+    public void Match_ReadsJapaneseAndChineseEpisodeMarks(string fileName, string seriesName, int? season, float start, float end)
+    {
+        var result = CreateMatcher().Match($"/mnt/anime/{fileName}");
+
+        Assert.True(result.Success);
+        Assert.Equal("cjk", result.RuleName);
+        Assert.Equal((seriesName, season, EpisodeType.Episode, start, end), (result.SeriesName, result.SeasonNumber, result.EpisodeType, result.EpisodeStart, result.EpisodeEnd));
+    }
+
     [Fact]
     public void Match_ReadsIDsWhenNoRuleMatches()
     {

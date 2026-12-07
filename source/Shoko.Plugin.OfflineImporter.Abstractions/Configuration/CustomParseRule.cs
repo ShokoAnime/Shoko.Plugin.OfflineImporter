@@ -32,7 +32,7 @@ public class CustomParseRule
 
     /// <summary>
     /// The name of the built-in rule this rule follows, one of the rules the
-    /// importer ships with such as <c>latin</c>, or
+    /// importer ships with such as <c>cjk</c> or <c>latin</c>, or
     /// <c>null</c> for a rule of the user's own. While it is set, the rule's name, type, regular
     /// expression, case sensitivity and path setting are the built-in rule's,
     /// brought up to date whenever the settings are read; clear it to change

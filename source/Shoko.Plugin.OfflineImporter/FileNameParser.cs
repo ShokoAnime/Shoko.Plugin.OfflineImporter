@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Video.Enums;
@@ -38,7 +40,7 @@ internal static class FileNameParser
                 var episodeEnd = 1f;
                 // We accept specials in-between episodes or episode ranges, so we split
                 // the range and parse the text as floats.
-                var episodeParts = (match.Groups["specialNumber"].Success ? match.Groups["specialNumber"] : match.Groups["episode"]).Value.Split('-');
+                var episodeParts = FoldNumber((match.Groups["specialNumber"].Success ? match.Groups["specialNumber"] : match.Groups["episode"]).Value).Split('-');
                 if (episodeParts.Length > 0)
                 {
                     var episodeStartStr = episodeParts[0].TrimStart('E');
@@ -85,7 +87,7 @@ internal static class FileNameParser
                     SeriesName = showName,
                     SeriesType = seriesType,
                     SeriesYear = match.Groups["year"].Value is { Length: > 0 } ? int.Parse(match.Groups["year"].Value) : null,
-                    SeasonNumber = match.Groups["season"].Value is { Length: > 0 } ? int.Parse(match.Groups["season"].Value) : null,
+                    SeasonNumber = match.Groups["season"].Value is { Length: > 0 } ? int.Parse(FoldNumber(match.Groups["season"].Value)) : null,
                     EpisodeName = match.Groups["episodeName"]?.Value,
                     EpisodeStart = episodeStart,
                     EpisodeEnd = episodeEnd,
@@ -107,6 +109,50 @@ internal static class FileNameParser
         }
 
         return ParsedFileResult.Empty;
+    }
+
+    /// <summary>
+    /// Folds a number's full-width digits and dashes to ASCII, and writes one
+    /// in kanji numerals, as in <c>十二</c> or <c>二〇</c>, in digits.
+    /// </summary>
+    /// <param name="text">The number as the file name writes it.</param>
+    /// <returns>The number in ASCII.</returns>
+    internal static string FoldNumber(string text)
+    {
+        var folded = text.Normalize(NormalizationForm.FormKC);
+        return TryReadKanjiNumber(folded, out var number) ? number.ToString(CultureInfo.InvariantCulture) : folded;
+    }
+
+    private static bool TryReadKanjiNumber(string text, out int number)
+    {
+        number = 0;
+        if (text.Length is 0)
+            return false;
+
+        var total = 0;
+        var digits = -1;
+        foreach (var c in text)
+        {
+            var digit = "〇一二三四五六七八九".IndexOf(c);
+            if (c is '零')
+                digit = 0;
+            if (digit >= 0)
+            {
+                // Written place by place, as 二〇 for 20.
+                digits = digits < 0 ? digit : (digits * 10) + digit;
+                continue;
+            }
+
+            var unit = c switch { '十' => 10, '百' => 100, _ => 0 };
+            if (unit is 0)
+                return false;
+
+            total += (digits < 0 ? 1 : digits) * unit;
+            digits = -1;
+        }
+
+        number = total + Math.Max(digits, 0);
+        return true;
     }
 
     private static string? CleanFileName(string filePath)

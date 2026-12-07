@@ -74,7 +74,7 @@ public class ConfigurationTests
         => [.. configuration["ParseRules"]!.OfType<JObject>().Select(rule => (rule.Value<string>("Name"), rule.Value<string>("BuiltIn")))];
 
     [Fact]
-    public void Migration_TurnsTheShippedRulesIntoBuiltInRules()
+    public void Migration_TurnsTheShippedRulesIntoBuiltInRules_AndAddsTheNewOnes()
     {
         var migrated = Migrate(Fixture());
 
@@ -83,6 +83,7 @@ public class ConfigurationTests
                 ("anti-timestamp", "anti-timestamp"),
                 ("trash-anime", "trash-anime"),
                 ("pipes", "pipes"),
+                ("cjk", "cjk"),
                 ("latin", "latin"),
                 ("brackets-1", "brackets-1"),
                 ("brackets-2", "brackets-2"),
@@ -108,13 +109,15 @@ public class ConfigurationTests
         var names = Rules(migrated);
         Assert.Contains(("default", null), names);
         Assert.DoesNotContain(names, rule => rule.Name == "latin");
+        // Added after the edited rule, before the next built-in rule it follows.
+        Assert.Equal(names.IndexOf(("default", null)) + 1, names.IndexOf(("cjk", "cjk")));
     }
 
     [Fact]
-    public void Migration_BringsBuiltInRulesUpToDate()
+    public void Migration_BringsBuiltInRulesUpToDate_AndLeavesRemovedOnesOut()
     {
         var configuration = new OfflineImporterConfiguration();
-        configuration.ParseRules.RemoveAll(rule => rule.Name == "pipes");
+        configuration.ParseRules.RemoveAll(rule => rule.Name is "pipes" or "cjk");
         var latin = configuration.ParseRules.Single(rule => rule.Name == "latin");
         latin.Regex = "^old$";
         latin.ForcedIDs = [new() { Source = "anidb", IDs = "a1" }];
@@ -125,9 +128,24 @@ public class ConfigurationTests
 
         Assert.Equal(BuiltInParseRules.Create("latin")!.Regex, rules["latin"].Value<string>("Regex"));
         Assert.Equal("a1", rules["latin"]["ForcedIDs"]![0]!.Value<string>("IDs"));
+        Assert.False(rules.ContainsKey("cjk"));
         Assert.False(rules.ContainsKey("pipes"));
         Assert.Equal(JTokenType.Null, rules["gone"]["BuiltIn"]!.Type);
         Assert.Equal("^gone$", rules["gone"].Value<string>("Regex"));
+    }
+
+    [Fact]
+    public void Migration_AddsANewBuiltInRuleOnce()
+    {
+        var configuration = new OfflineImporterConfiguration { ConfigurationVersion = 2 };
+        configuration.ParseRules.RemoveAll(rule => rule.Name == "cjk");
+        var stored = JObject.Parse(JsonConvert.SerializeObject(configuration, _settings));
+
+        var migrated = Migrate(stored);
+        var names = Rules(migrated).Select(rule => rule.Name).ToList();
+
+        Assert.Equal(names.IndexOf("latin") - 1, names.IndexOf("cjk"));
+        Assert.Equal(ConfigurationMigrations.Version, migrated.Value<int>("ConfigurationVersion"));
     }
 
     [Fact]

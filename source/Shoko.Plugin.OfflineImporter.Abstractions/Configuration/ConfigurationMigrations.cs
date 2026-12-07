@@ -17,6 +17,7 @@ internal static class ConfigurationMigrations
     {
         [1] = MigrateForcedAnidbIDs,
         [2] = MigrateShippedRulesToBuiltInRules,
+        [3] = root => AddBuiltInRule(root, BuiltInParseRules.Cjk),
     };
 
     /// <summary>
@@ -158,5 +159,48 @@ internal static class ConfigurationMigrations
             (rule[nameof(CustomParseRule.UsePath)]?.Value<bool?>() ?? false) == builtIn.UsePath
                 ? builtInName
                 : null;
+    }
+
+    /// <summary>
+    /// Adds a new built-in rule, unless a rule already has its name: before
+    /// the first rule following a built-in rule shipped after it, else after
+    /// the last one following a built-in rule shipped before it, else at the
+    /// end.
+    /// </summary>
+    private static void AddBuiltInRule(JObject root, string name)
+    {
+        if (root[nameof(OfflineImporterConfiguration.ParseRules)] is not JArray rules)
+            return;
+        if (rules.OfType<JObject>().Any(rule => rule[nameof(CustomParseRule.Name)]?.Value<string>() == name || rule[nameof(CustomParseRule.BuiltIn)]?.Value<string>() == name))
+            return;
+
+        var names = BuiltInParseRules.Names.ToList();
+        var index = names.IndexOf(name);
+        int PositionOf(JToken rule)
+            => rule[nameof(CustomParseRule.BuiltIn)]?.Value<string>() is { } builtIn ? names.IndexOf(builtIn) : -1;
+
+        var position = rules.Count;
+        for (var at = 0; at < rules.Count; at++)
+        {
+            if (PositionOf(rules[at]) > index)
+            {
+                position = at;
+                break;
+            }
+        }
+
+        if (position == rules.Count)
+        {
+            for (var at = rules.Count - 1; at >= 0; at--)
+            {
+                if (PositionOf(rules[at]) is >= 0 and var shipped && shipped < index)
+                {
+                    position = at + 1;
+                    break;
+                }
+            }
+        }
+
+        rules.Insert(position, JObject.FromObject(BuiltInParseRules.Create(name)!));
     }
 }
