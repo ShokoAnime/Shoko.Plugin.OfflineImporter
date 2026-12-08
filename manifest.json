@@ -19,6 +19,25 @@
   "is_meta": false,
   "releases": [
     {
+      "version": "2.1.0",
+      "tag": "v2.1.0",
+      "released_at": "2026-12-08T13:11:04.5343293Z",
+      "channel": "Stable",
+      "release_notes": "- A new built-in \u0060cjk\u0060 parsing rule reads episode marks written in Japanese or Chinese, such as \u0060\u7B2C1\u5DFB\u0060, \u0060\u7B2C01\u8A71\u0060, \u0060\u7B2C3\u96C6\u0060 or \u0060\u7B2C2\u671F \u7B2C3\u8A71\u0060, with full-width digits or kanji numerals for both the season and the episode.\n- The parsing rules the plugin ships with are now kept apart from your own. Pick one under \u0022Built-in Rule\u0022, such as \u0022Latin\u0022 or \u0022TRaSH Anime\u0022, and the rule follows it: only its name is stored, its regular expression is hidden, and it gets the current definition with each release. To change it, set \u0022Built-in Rule\u0022 to \u0022None (your own rule)\u0022; the rule becomes your own, starting from the built-in rule\u0027s definition.\n- On upgrade, each rule that is an unedited copy of a shipped rule becomes a built-in rule, and \u0060default\u0060 is renamed \u0060latin\u0060. A shipped rule you edited stays as you left it. A new built-in rule, such as \u0060cjk\u0060, is added once where it belongs among the others; one you remove stays removed.\n- The settings now carry a version, so each upgrade step runs once.\n- For plugin authors: \u0060CustomParseRule.BuiltIn\u0060 and \u0060OfflineImporterConfiguration.ConfigurationVersion\u0060 are new in \u0060Shoko.Plugin.OfflineImporter.Abstractions\u0060.\n\nRequires Shoko Server with \u0060Shoko.Abstractions\u0060 \u00606.0.0\u0060.",
+      "is_meta": false,
+      "dependencies": [],
+      "archives": [
+        {
+          "runtime": "any",
+          "abstraction": "6.0.0",
+          "url": "https://github.com/ShokoAnime/Shoko.Plugin.OfflineImporter/releases/download/v2.1.0/OfflineImporter-v2.1.0-any.zip",
+          "checksum": "sha256:f1bde6af5337b04ded592e8966ee476fce721776a629e9a87b53680b500a542d",
+          "packed_size": 199916,
+          "unpacked_size": 582554
+        }
+      ]
+    },
+    {
       "version": "2.0.1",
       "tag": "v2.0.1",
       "released_at": "2026-11-27T20:12:04.865134Z",
